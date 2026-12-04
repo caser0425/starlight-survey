@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Survey</title>
+<style>
+  :root {
+    --panel: rgba(8, 16, 36, 0.78);
+    --border: rgba(120, 180, 255, 0.35);
+    --text: #cfe4ff;
+    --dim: #7d94b8;
+    --accent: #ffd166;
+    --fuel: #3fd68c;
+    --hull: #ff7a6b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #050914; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--text); }
+  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; }
+  #game { display: block; width: 1280px; height: 720px; }
+
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; backdrop-filter: blur(2px); }
+
+  /* Top bar: fuel, hull, clock, score, resources. */
+  #hud-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: stretch; pointer-events: none; }
+  .meter { flex: 1; padding: 8px 12px; }
+  .meter-label { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); margin-bottom: 5px; }
+  .meter-label b { color: var(--text); font-weight: 600; }
+  .meter-bar { height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; }
+  .meter-fill { height: 100%; border-radius: 4px; transition: width 0.2s; }
+  #hud-fuel { background: var(--fuel); width: 100%; }
+  #hud-hull { background: var(--hull); width: 100%; }
+  .stat { padding: 8px 14px; text-align: center; min-width: 92px; }
+  .stat-label { font-size: 10px; letter-spacing: 0.14em; color: var(--dim); }
+  .stat-value { font-size: 22px; font-weight: 700; color: #fff; line-height: 1.1; }
+  .stat-value.urgent { color: var(--hull); }
+  .resources { display: flex; gap: 14px; align-items: center; padding: 8px 14px; font-size: 13px; }
+  .resources span { white-space: nowrap; }
+  .resources b { color: var(--accent); }
+
+  /* Nav + scan hints under the top bar. */
+  #hud-sub { position: absolute; top: 74px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; }
+  #hud-nav { font-size: 12px; letter-spacing: 0.1em; color: var(--accent); }
+  #hud-scan { font-size: 12px; letter-spacing: 0.1em; color: var(--dim); }
+  #hud-scan.active { color: #6fd3ff; }
+
+  /* Objectives, left side. */
+  #hud-objectives { position: absolute; top: 104px; left: 12px; width: 190px; padding: 10px 12px; pointer-events: none; }
+  #hud-objectives h2 { font-size: 11px; letter-spacing: 0.14em; color: var(--dim); margin-bottom: 8px; }
+  .objective { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+  .objective.done { color: var(--dim); text-decoration: line-through; }
+  .objective-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .objective-state { margin-left: auto; color: var(--fuel); }
+
+  /* Mission log, bottom left. */
+  #hud-log { position: absolute; left: 12px; bottom: 12px; width: 430px; max-height: 190px; overflow: hidden; padding: 10px 12px; pointer-events: none; }
+  #hud-log h2 { font-size: 11px; letter-spacing: 0.14em; color: var(--dim); margin-bottom: 6px; }
+  .log-entry { margin-bottom: 7px; }
+  .log-title { font-size: 12px; font-weight: 700; color: #fff; }
+  .log-text { font-size: 12px; color: var(--text); line-height: 1.35; }
+
+  /* Minimap, bottom right. */
+  #hud-map { position: absolute; right: 12px; bottom: 12px; padding: 8px; pointer-events: none; }
+  #hud-map h2 { font-size: 11px; letter-spacing: 0.14em; color: var(--dim); margin: 0 0 6px 2px; }
+  #minimap { display: block; width: 190px; height: 120px; }
+
+  #hud-help { position: absolute; right: 12px; top: 104px; width: 210px; padding: 10px 12px; font-size: 12px; line-height: 1.6; color: var(--dim); pointer-events: none; }
+  #hud-help b { color: var(--text); }
+
+  /* Overlays. */
+  .overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(4, 8, 20, 0.55); z-index: 5; }
+  .overlay-card { text-align: center; max-width: 620px; padding: 36px 44px; }
+  .overlay-card h1 { font-size: 44px; letter-spacing: 0.18em; color: #fff; margin-bottom: 6px; }
+  .overlay-card h2 { font-size: 13px; letter-spacing: 0.3em; color: var(--accent); font-weight: 600; margin-bottom: 18px; }
+  .overlay-card p { font-size: 15px; line-height: 1.65; color: var(--text); margin-bottom: 14px; }
+  .overlay-card .keys { font-size: 13px; color: var(--dim); line-height: 1.9; margin-bottom: 22px; }
+  .overlay-card .keys b { color: var(--text); background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-radius: 4px; padding: 1px 7px; margin: 0 2px; }
+  button { cursor: pointer; background: var(--accent); color: #1a1405; border: none; border-radius: 8px; padding: 12px 28px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; }
+  button:hover { filter: brightness(1.08); }
+  #end-score-line { font-size: 15px; margin-bottom: 20px; }
+  #end-score-line b { color: var(--accent); font-size: 22px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="hud-top">
+    <div class="meter panel"><div class="meter-label"><span>FUEL</span><b id="hud-fuel-text">100%</b></div><div class="meter-bar"><div class="meter-fill" id="hud-fuel"></div></div></div>
+    <div class="meter panel"><div class="meter-label"><span>HULL</span><b id="hud-hull-text">100%</b></div><div class="meter-bar"><div class="meter-fill" id="hud-hull"></div></div></div>
+    <div class="stat panel"><div class="stat-label">MISSION CLOCK</div><div class="stat-value" id="hud-time">8:00</div></div>
+    <div class="stat panel"><div class="stat-label">SCORE</div><div class="stat-value" id="hud-score">0</div></div>
+    <div class="stat panel"><div class="stat-label">SURVEYED</div><div class="stat-value" id="hud-surveyed">0 / 9</div></div>
+    <div class="resources panel"><span>◆ <b id="hud-crystal">0</b></span><span>▣ <b id="hud-metal">0</b></span><span>❀ <b id="hud-organic">0</b></span><span>⬡ <b id="hud-relic">0</b></span></div>
+  </div>
+
+  <div id="hud-sub">
+    <div id="hud-nav">NEAREST UNSURVEYED —</div>
+    <div id="hud-scan">FLY CLOSE TO A PLANET AND HOLD E TO SURVEY IT</div>
+  </div>
+
+  <div id="hud-objectives" class="panel"><h2>CHART — NINE WORLDS</h2><div id="hud-objectives-list"></div></div>
+
+  <div id="hud-log" class="panel"><h2>MISSION LOG</h2><div id="hud-log-entries"></div></div>
+
+  <div id="hud-map" class="panel"><h2>STAR CHART</h2><canvas id="minimap" width="190" height="120"></canvas></div>
+
+  <div id="hud-help" class="panel">
+    <b>W A S D / ←↑↓→</b> thrust &amp; steer<br>
+    <b>E</b> hold to survey a planet<br>
+    <b>Click</b> a planet to mark it<br>
+    <b>P</b> pause &nbsp; <b>M</b> mute &nbsp; <b>R</b> restart
+  </div>
+
+  <div class="overlay" id="overlay-title">
+    <div class="overlay-card panel">
+      <h1>STARLIGHT SURVEY</h1>
+      <h2>THE KESTREL EXPEDITION · NINE WORLDS · ONE CLOCK</h2>
+      <p>You are the survey pilot of the Kestrel, alone in an uncharted system. Nine worlds wait below — rocky, ocean, gas giant, relic. Fly close, hold your nerve, and chart them all before the mission clock runs out. Fuel is a decision: every burn costs it, the Waystation refuels, and gas giants can be scooped.</p>
+      <div class="keys"><b>W A S D</b> or <b>← ↑ ↓ →</b> thrust &amp; steer &nbsp;·&nbsp; <b>E</b> hold to survey<br><b>Click</b> a planet to mark it &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>M</b> mute</div>
+      <button id="start-btn">BEGIN SURVEY</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay-paused">
+    <div class="overlay-card panel">
+      <h1>PAUSED</h1>
+      <p>The Kestrel holds position. The clock waits for no one — except right now.</p>
+      <button id="resume-btn">RESUME</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay-end">
+    <div class="overlay-card panel">
+      <h1 id="end-title">CHART COMPLETE</h1>
+      <p id="end-reason"></p>
+      <div id="end-score-line">FINAL SCORE <b id="end-score">0</b> · <span id="end-surveyed"></span></div>
+      <button id="restart-btn">FLY AGAIN (R)</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
